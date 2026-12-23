@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>T2</title>
+    <!-- 引入vue.js -->
+    <script>
+      var vueSrc = "<";
+      vueSrc += "scri";
+      vueSrc += "pt";
+      if (location.href.includes("github.io")) {
+        vueSrc +=
+          ' src="//cdn.bootcdn.net/ajax/libs/vue/3.5.22/vue.global.prod.min.js"';
+      } else {
+        vueSrc += ' src="//192.168.1.153:88/demo/vue/vue.global.prod.min.js"';
+        // vueSrc += ' src="./vue.global.prod.min.js"';
+      }
+      vueSrc += ">";
+      vueSrc += "<";
+      vueSrc += "/";
+      vueSrc += "script";
+      vueSrc += ">";
+      console.log(vueSrc);
+      document.write(vueSrc);
+    </script>
+    <!-- 引入基金数据 -->
+    <script>
+      var fundcode =
+        new URLSearchParams(location.search).get("fundcode") || "007531";
+      if (fundcode) {
+        var scriptStr = "<";
+        scriptStr += "scri";
+        scriptStr += "pt";
+        scriptStr +=
+          ' src="//fund.eastmoney.com/pingzhongdata/' + fundcode + '.js"';
+        scriptStr += ">";
+        scriptStr += "<";
+        scriptStr += "/";
+        scriptStr += "script";
+        scriptStr += ">";
+        document.write(scriptStr);
+      }
+    </script>
+  </head>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html,
+    body {
+      background-color: #f9f9f9;
+    }
+    input,
+    button,
+    select {
+      padding: 6px 1px;
+    }
+    .app-container {
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 10px 5px;
+    }
+
+    .section-area {
+      display: flex;
+      align-self: center;
+      align-items: center;
+      height: 45px;
+      margin: 12px 0;
+      background-color: #f3f3f3;
+      border-radius: 3px;
+    }
+
+    .section-item {
+      flex: 1;
+      margin: 0 3px;
+    }
+
+    select.section-item {
+      flex: 2 0 0;
+    }
+
+    [type="date"].section-item {
+      flex: 3 0 0;
+    }
+
+    label.section-item {
+      display: flex;
+      align-items: center;
+    }
+
+    pre {
+      background-color: #f3f3f3;
+      margin: 10px 0;
+      padding: 16px 5px;
+      font-size: 16px;
+      border-radius: 10px;
+      line-height: 1.5;
+    }
+  </style>
+  <body>
+    <div id="app">
+      <div class="app-container">
+        <h4 style="text-align: center; margin: 20px 0" v-if="iShow">
+          <span>{{fS_name}}</span>
+          <sup style="margin-left: 5px">{{fS_code}}</sup>
+        </h4>
+
+        <div class="section-area">
+          <select v-model="base" class="section-item">
+            <option :value="item" :key="item" v-for="item in baseList">
+              {{item}}
+            </option>
+          </select>
+          <select
+            v-model="quickDate"
+            @change="onQuickDateChange()"
+            class="section-item"
+          >
+            <option :value="0">选择时间</option>
+            <option :value="date" :key="date" v-for="date in yearRange">
+              {{date}}
+            </option>
+          </select>
+          <input
+            class="section-item"
+            type="date"
+            v-model="startDate"
+            :max="endDate || dateRagne.max"
+            :min="dateRagne.min"
+          />
+          <input
+            type="date"
+            class="section-item"
+            v-model="endDate"
+            :max="dateRagne.max"
+            :min="startDate || dateRagne.min"
+          />
+        </div>
+        <!-- <div class="section-area">
+          <span style="flex: 6em 0 0">常规卖出类型</span>
+          <label class="section-item">
+            <input type="radio" :value="0" v-model="saleType" />
+            <span>NoSale</span>
+          </label>
+          <label class="section-item">
+            <input type="radio" :value="1" v-model="saleType" />
+            <span>UP*1</span>
+          </label>
+          <label class="section-item">
+            <input type="radio" :value="2" v-model="saleType" />
+            <span>NB</span>
+          </label>
+        </div> -->
+        <!-- 清仓条件，持有利润超过一定比例 就 saleOut -->
+        <div class="section-area">
+          <label class="section-item">
+            <label>
+              <input type="checkbox" v-model="useKDJ" disabled />
+              <span style="margin: 5px">使用KDJ</span>
+            </label>
+            <select
+              v-model="useDKDJIdx"
+              class="section-item"
+              :disabled="!useKDJ"
+            >
+              <option
+                :value="index"
+                :key="index"
+                v-for="(item,index) in kdjOptions"
+              >
+                {{item.join('、')}}
+              </option>
+            </select>
+          </label>
+        </div>
+        <div class="section-area">
+          <label class="section-item">
+            <span style="flex: 6em 0 0">SaleOut条件</span>
+            <select v-model="saleOutType" class="section-item">
+              <option
+                :value="item"
+                :key="item"
+                v-for="item in [0, 0.02,0.025,0.03, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3]"
+              >
+                {{`${item==0?'不清仓':`持有利润超过${(item*100).toFixed(2)}%`}`}}
+              </option>
+            </select>
+          </label>
+          <button style="flex: 4em 0 0" @click="doCalc">计算</button>
+        </div>
+        <!-- 结果区域 -->
+        <hr />
+        <pre>{{JSON.stringify(result, formatJson,'  ')}}</pre>
+        <hr />
+        <pre v-for="item in middleResult">
+ {{JSON.stringify(item, formatJson,'  ')}}</pre
+        >
+      </div>
+    </div>
+  </body>
+  <script>
+    // 引入vue.js
+    const { createApp, ref, watch, reactive } = Vue;
+    const dataFormat = (date) => {
+      return date
+        .toLocaleDateString("zh-CN", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        })
+        .replaceAll("/", "-");
+    };
+
+    const app = createApp({
+      setup() {
+        const base = ref(1000);
+        const useKDJ = ref(true);
+        const kdjOptions = ref([
+          ["20:1", "10:2", "0:3", "-10:4"],
+          ["10:1", "0:2", "-10:4"],
+          ["10:1", "0:4", "-10:10"],
+          ["5:1", "0:4", "-10:10"],
+          ["0:4", "-10:10"],
+          ["-10:10", "-15:20"],
+          ["-10:1", "-15:2"],
+          ["-10:1"],
+        ]);
+        const useDKDJIdx = ref(0);
+        const baseList = ref([1000, 2000, 3000, 5000, 6000, 8000, 10000]);
+        const saleType = ref(0);
+        const saleOutType = ref(0);
+        const result = reactive({
+          days: Data_ACWorthTrend.length,
+          inCounts: 0,
+          maxCounts: 0,
+          stayCounts: 0,
+          allTimes: 0,
+          middleTimes: 0,
+          startDate: "",
+          middleDate: "",
+          endDate: "",
+          inTotal: 0,
+          saledTotal: 0,
+          firstUnitWorth: 0,
+          middleUnitWorth: 0,
+          lastUnitWorth: 0,
+          fundMiddleRate: 0,
+          fundDefaultRate: 0,
+          fundWorth: 0,
+          fundUnits: 0,
+          fundProfit: 0,
+          totalProfit: 0,
+        });
+        const middleResult = ref([]);
+        // 日期范围
+        const dateRagne = ref({
+          max: dataFormat(new Date()),
+          min: dataFormat(new Date(Data_ACWorthTrend[0][0])),
+        });
+        // 快速选择年份
+        const quickDate = ref(0);
+        const startDate = ref(undefined);
+        const endDate = ref(undefined);
+        // 年份范围
+        const yearRange = (() => {
+          const firstYear = new Date(Data_ACWorthTrend[0][0]).getFullYear();
+          const years = [];
+          const thisYeaer = new Date().getFullYear();
+          let useYear = firstYear;
+          do {
+            years.push(useYear);
+            useYear++;
+          } while (useYear <= thisYeaer);
+          return [...[7, 30, 60, 90, 180, 365], ...years.reverse()];
+        })();
+        const calcKDJ = reactive({
+          j_lt20: 0,
+          j_lt10: 0,
+          j_lt05: 0,
+          j_lt_5: 0,
+          j_lt_9: 0,
+        });
+        const kdjSplits = Object.keys(calcKDJ)
+          .map((key) => {
+            const dot = key.replace("j_lt", "");
+            if (dot.startsWith("_")) {
+              return -Number(dot.replace("_", ""));
+            }
+            return Number(dot);
+          })
+          .reverse();
+        const getKDJ = (values, preKDJ = []) => {
+          const lastWorth = values[values.length - 1];
+          const max = Math.max(...values);
+          const min = Math.min(...values);
+          const rsv = ((lastWorth - min) / (max - min || 50)) * 100;
+          const [pre_k = 50, pre_d = 50, pre_j = 50] = preKDJ;
+          const kdj_k = (2 / 3) * pre_k + (1 / 3) * rsv;
+          const kdj_d = (2 / 3) * pre_d + (1 / 3) * kdj_k;
+          const kdj_j = 3 * kdj_k - 2 * kdj_d;
+          const kdj = [kdj_k, kdj_d, kdj_j];
+          return kdj;
+        };
+        const formatJson = (key, value) => {
+          // 小于2 就认为是百分比
+          if (key.includes("Rate") && typeof value == "number") {
+            return (value * 100).toFixed(4) + "%";
+          }
+          if (
+            typeof value == "number" &&
+            value < +new Date() / 100 &&
+            value % 1 != 0
+          ) {
+            return Number(value.toFixed(4));
+          }
+          return value;
+        };
+        const doCalcProfit = () => {
+          const {
+            lastUnitWorth,
+            stayCounts,
+            fundUnits,
+            saledTotal,
+            inTotal,
+            firstUnitWorth,
+            middleUnitWorth,
+          } = result;
+          const inWorth = stayCounts * base.value;
+          const fundWorth = fundUnits * lastUnitWorth;
+          result.fundWorth = fundWorth;
+          result.fundProfit = fundWorth - inWorth;
+          result.fundProfitRate = fundWorth / inWorth - 1;
+          result.totalProfit = fundWorth + saledTotal - inTotal;
+          result.totalProfitRate = (fundWorth + saledTotal) / inTotal - 1;
+          result.fundMiddleRate = lastUnitWorth / middleUnitWorth - 1;
+          result.fundDefaultRate = lastUnitWorth / firstUnitWorth - 1;
+        };
+        const onQuickDateChange = () => {
+          if (!quickDate.value) {
+            startDate.value = undefined;
+            endDate.value = undefined;
+            return;
+          }
+          // 小于999 默认是最近N 天
+          let deltetimes = 0;
+          if (quickDate.value < 999) {
+            deltetimes = quickDate.value * 24 * 60 * 60 * 1000;
+          }
+          startDate.value = dataFormat(
+            new Date(
+              Math.max(
+                +new Date(Data_ACWorthTrend[0][0]),
+                quickDate.value > 999
+                  ? +new Date(`${quickDate.value}-01-01`)
+                  : +new Date() - deltetimes,
+              ),
+            ),
+          );
+          endDate.value = dataFormat(
+            new Date(
+              Math.min(
+                +new Date(Data_ACWorthTrend[Data_ACWorthTrend.length - 1][0]),
+                quickDate.value > 999
+                  ? +new Date(`${quickDate.value}-12-31`)
+                  : +new Date(),
+              ),
+            ),
+          );
+        };
+
+        const doCalc = () => {
+          const nineValue = [];
+          middleResult.value = [];
+          console.log(kdjSplits);
+          console.log(nineValue);
+          let preKDJ = [];
+          // 前一个净值
+          Object.keys(result).forEach((key) => {
+            if (key == "days") {
+              return;
+            }
+            result[key] = 0;
+          });
+          Data_ACWorthTrend.forEach(([date, worth], index) => {
+            let inCounts = 0;
+            // 先加入净值，后面多了再去掉第一个
+            nineValue.push(worth);
+            if (nineValue.length > 9) {
+              nineValue.shift();
+            }
+            const [kdj_k, kdj_d, kdj_j] = getKDJ(nineValue, preKDJ);
+
+            const dataStr = dataFormat(new Date(date));
+            if (result.stayCounts > 0 && saleOutType.value > 0) {
+              doCalcProfit();
+              const {
+                fundProfitRate,
+                fundProfit,
+                middleDate,
+                middleTimes,
+                endDate,
+                stayCounts,
+                fundUnits,
+                fundWorth,
+                lastUnitWorth,
+                middleUnitWorth,
+              } = result;
+              // if (endDate.startsWith("2020-07")) {
+              //   console.log(JSON.stringify(result, null, 2));
+              // }
+              // console.log(`${fundProfitRate} ${stayCounts}`);
+              if (fundProfitRate > saleOutType.value) {
+                middleResult.value.push({
+                  startDate: middleDate,
+                  endDate,
+                  firstUnitWorth: middleUnitWorth,
+                  lastUnitWorth,
+                  fundDefaultRate: lastUnitWorth / middleUnitWorth - 1,
+                  middleTimes,
+                  inTimes: middleTimes,
+                  inCounts: stayCounts,
+                  inWorth: stayCounts * base.value,
+                  fundUnits,
+                  fundWorth,
+                  fundProfit,
+                  fundProfitRate,
+                });
+                result.saledTotal += fundWorth;
+                result.fundUnits = 0;
+                result.stayCounts = 0;
+              }
+            }
+            // 在开始之后
+            const isAfterStart =
+              !startDate.value ||
+              (startDate.value && startDate.value <= dataStr);
+
+            const isBeforeEnd =
+              !endDate.value || (endDate.value && endDate.value >= dataStr);
+            if (isAfterStart && isBeforeEnd) {
+              // 记录值
+              if (!result.firstUnitWorth) {
+                result.firstUnitWorth = worth;
+              }
+              result.lastUnitWorth = worth;
+              if (!result.startDate) {
+                result.startDate = dataFormat(new Date(date));
+              }
+              if (!result.stayCounts) {
+                result.middleDate = dataFormat(new Date(date));
+                result.middleTimes = 0;
+                result.middleUnitWorth = worth;
+              }
+              result.endDate = dataFormat(new Date(date));
+              // 计算
+              const kdjOption = kdjOptions.value[useDKDJIdx.value];
+              const splitDot = [];
+              const inCountVal = [];
+              kdjOption.forEach((item) => {
+                splitDot.unshift(Number(item.split(":")[0]));
+                inCountVal.unshift(Number(item.split(":")[1]));
+              });
+              const kdjAreaIndex = splitDot.findIndex((item) => item >= kdj_j);
+              // 有符合断点的区域就买入
+              if (kdjAreaIndex !== -1) {
+                inCounts += inCountVal[kdjAreaIndex];
+                const inWorth = inCounts * base.value;
+
+                if (result.saledTotal > inWorth) {
+                  result.saledTotal -= inWorth;
+                } else {
+                  result.inTotal += inWorth - result.saledTotal;
+                  result.saledTotal = 0;
+                }
+                result.fundUnits += inWorth / worth;
+
+                result.inCounts += inCounts;
+                result.stayCounts += inCounts;
+                result.maxCounts = Math.max(
+                  result.maxCounts,
+                  result.stayCounts,
+                );
+                result.middleTimes++;
+                result.allTimes++;
+              }
+            }
+            preKDJ = [kdj_k, kdj_d, kdj_j];
+          });
+          doCalcProfit();
+        };
+        return {
+          fS_name,
+          fS_code,
+          base,
+          useKDJ,
+          kdjOptions,
+          useDKDJIdx,
+          saleOutType,
+          baseList,
+          yearRange,
+          dateRagne,
+          quickDate,
+          startDate,
+          endDate,
+          saleType,
+          result,
+          middleResult,
+          iShow: location.href.includes("github"),
+          //   iShow: !location.href.includes("github"),
+          onQuickDateChange,
+          formatJson,
+          getKDJ,
+          doCalc,
+        };
+      },
+    });
+
+    app.mount("#app");
+  </script>
+</html>
