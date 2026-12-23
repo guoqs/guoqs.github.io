@@ -195,11 +195,15 @@
         <!-- 结果区域 -->
         <hr />
         <pre>{{JSON.stringify(result, formatJson,'  ')}}</pre>
+        <template v-if="middleResult.length>0">
         <hr />
+        <h4 style="line-height: 3;">中间结果 {{middleResult.length}} 次</h4>
         <pre v-for="item in middleResult">
  {{JSON.stringify(item, formatJson,'  ')}}</pre
         >
       </div>
+
+        </template>
     </div>
   </body>
   <script>
